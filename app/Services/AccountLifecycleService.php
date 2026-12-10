@@ -441,6 +441,7 @@ class AccountLifecycleService
         if ($teacher) {
             DB::table('teacher_availability_slots')->where('teacher_profile_id', $teacher->id)->delete();
             DB::table('teacher_subject')->where('teacher_profile_id', $teacher->id)->delete();
+            DB::table('teacher_education_level')->where('teacher_profile_id', $teacher->id)->delete();
             ClassOffer::where('teacher_profile_id', $teacher->id)->update(['is_active' => false, 'description' => null, 'availability_schedule' => null]);
             TeacherProfile::whereKey($teacher->id)->update([
                 'bio' => null, 'yape_number' => null, 'plin_number' => null, 'is_verified' => false,

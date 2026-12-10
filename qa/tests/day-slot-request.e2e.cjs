@@ -48,6 +48,7 @@ async function login(page, email) {
   await parent.locator('button:has-text("Omitir código")').click()
   await parent.locator('button:has-text("Clase puntual")').first().click()
   await parent.waitForSelector('[data-testid="cal-month"]')
+  await parent.locator('[data-testid="level-secundaria"]').click()
   await parent.fill('#cr-help-needed', 'Necesita repasar ecuaciones de primer grado.')
 
   check(await parent.locator('text=¿Cuándo necesitas la clase?').count() > 0, 'título «¿Cuándo necesitas la clase?»')

@@ -75,6 +75,7 @@ class RequestDayAndSlotTest extends TestCase
             'student_id' => $student->id,
             'subject_id' => $this->subject->id,
             'help_needed' => 'Necesita repasar fracciones.',
+            ...\Tests\Support\Level::payload(),
         ], $extra));
     }
 

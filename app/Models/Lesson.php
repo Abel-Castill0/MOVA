@@ -54,6 +54,8 @@ class Lesson extends Model
     protected $fillable = [
         'teacher_profile_id', 'student_id', 'class_request_id', 'class_offer_id',
         'start_time', 'duration_minutes', 'price_frozen_pen',
+        // education_level_id / hourly_rate_frozen_pen NO son asignables en masa: snapshot que solo fija
+        // LessonSchedulingService (forceFill) con PricingService.
         'jitsi_room', 'status', 'reminder_sent',
         'reminder_24h_sent_at', 'reminder_2h_sent_at', 'report_reminder_sent_at',
         'cancelled_at', 'cancelled_by', 'cancel_reason',
@@ -72,6 +74,7 @@ class Lesson extends Model
         // 'decimal:2' normaliza a un string de 2 decimales siempre, sea cual
         // sea el motor. Nunca 'float': precisión monetaria.
         'price_frozen_pen'        => 'decimal:2',
+        'hourly_rate_frozen_pen'  => 'decimal:2',
         'credits_settled_at'      => 'datetime',
         'start_time'              => 'datetime',
         'original_start_time'     => 'datetime',
@@ -90,6 +93,12 @@ class Lesson extends Model
     protected $hidden = ['jitsi_room'];
 
     protected $appends = ['has_jitsi_room', 'end_time', 'credit_cost'];
+
+    /** Nivel educativo con el que se agendó (null en clases anteriores a las tarifas por nivel). */
+    public function educationLevel()
+    {
+        return $this->belongsTo(EducationLevel::class);
+    }
 
     public function getHasJitsiRoomAttribute(): bool
     {

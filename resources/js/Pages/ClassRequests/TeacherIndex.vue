@@ -96,7 +96,10 @@
                   @click="selectRequest(r, $event)"
                 >
                   <span class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="font-bold text-ink">{{ r.subject?.name ?? 'Clase' }}</span>
+                    <span class="flex flex-wrap items-center gap-1.5">
+                      <span class="font-bold text-ink">{{ r.subject?.name ?? 'Clase' }}</span>
+                      <span v-if="r.education_level" class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700" :data-testid="`request-level-${r.id}`">{{ r.education_level.name }}<template v-if="r.hourly_rate"> · S/ {{ Number(r.hourly_rate) }}/h</template></span>
+                    </span>
                     <StatusBadge :status="r.status" />
                   </span>
                   <span class="mt-0.5 block text-xs text-ink-muted">
@@ -144,7 +147,7 @@
       <form class="p-6" @submit.prevent="submitCounteroffer">
         <h2 id="counteroffer-title" class="text-lg font-bold text-ink">{{ counterofferTarget?.preferred_date ? 'Proponer hora' : 'Proponer otro horario' }}</h2>
         <p class="mt-1 text-sm text-ink-muted">
-          Clase de <strong class="text-ink">{{ counterofferTarget?.subject?.name }}</strong>. El padre verá tu propuesta en MOVA y podrá aceptarla o rechazarla.
+          Clase de <strong class="text-ink">{{ counterofferTarget?.subject?.name }}</strong><template v-if="counterofferTarget?.education_level"> · nivel <strong class="text-ink">{{ counterofferTarget.education_level.name }}</strong><template v-if="counterofferTarget.hourly_rate"> a <strong class="text-ink">S/ {{ Number(counterofferTarget.hourly_rate) }}/h</strong></template></template>. El padre verá tu propuesta en MOVA y podrá aceptarla o rechazarla.
         </p>
 
         <!-- La familia pidió un día + franja: el profesor propone la HORA exacta. Fuera de la franja se permite, pero se avisa

@@ -54,6 +54,11 @@ class ClassRequestPolicy
         // solicitud ya está vinculada a un profesor específico, es EXCLUSIVA
         // de ese profesor — ni siquiera matchear por materia/oferta debe
         // dar acceso a otro. Corta aquí, no cae al matching de siempre.
+        // Nivel educativo: solo con ese nivel VERIFICADO (las solicitudes anteriores, sin nivel, no lo exigen).
+        if (! $classRequest->levelAllowsTeacher($profile)) {
+            return false;
+        }
+
         if ($classRequest->teacher_profile_id !== null) {
             return $classRequest->teacher_profile_id === $profile->id;
         }

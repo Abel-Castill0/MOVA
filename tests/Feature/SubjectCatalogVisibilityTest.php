@@ -79,6 +79,7 @@ class SubjectCatalogVisibilityTest extends TestCase
         $this->actingAs($teacher)->patch(route('teacher.profile.update'), [
             'mentorship_slots_total' => 0,
             'subject_ids' => [$this->subjectId('Física')],
+            'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')],
         ])->assertSessionHasNoErrors();
         $this->assertSame(['Física'], $this->publicSubjectNames());
 
@@ -119,7 +120,7 @@ class SubjectCatalogVisibilityTest extends TestCase
     {
         [$teacher] = $this->verifiedTeacher(['Inglés']);
         $before = Subject::count();
-        $payload = ['mentorship_slots_total' => 0];
+        $payload = ['mentorship_slots_total' => 0, 'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')]];
 
         foreach ([
             ['subject_ids' => ['Robótica avanzada']],                    // texto libre en vez de id
@@ -259,6 +260,7 @@ class SubjectCatalogVisibilityTest extends TestCase
             'password_confirmation' => 'password',
             'role' => 'teacher',
             'accepted_terms' => true,
+            'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')],
         ];
     }
 }

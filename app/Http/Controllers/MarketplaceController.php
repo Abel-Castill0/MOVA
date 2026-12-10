@@ -43,8 +43,8 @@ class MarketplaceController extends Controller
                 // sí se respeta (withAvg/withCount usan addSelect(), que no
                 // pisa un select() ya fijado) — verificado con el mismo
                 // json_encode() de control, sin este cambio.
-                ->select(['id', 'user_id', 'bio', 'hourly_rate'])
-                ->with(['user:id,name,avatar_url', 'subjects:id,name'])
+                ->select(['id', 'user_id', 'bio', 'hourly_rate', 'completed_classes_count'])
+                ->with(['user:id,name,avatar_url', 'subjects:id,name', 'verifiedEducationLevels:id,name,slug,base_price,pro_price,credits_cost'])
                 ->withAvg('visibleReviews as avg_rating', 'rating')
                 ->withCount('visibleReviews as review_count')
                 ->orderByDesc('review_count')
@@ -62,6 +62,13 @@ class MarketplaceController extends Controller
                 // nunca pensada como dato público.
                 ->through(function (TeacherProfile $teacher) {
                     $teacher->subjects->each->makeHidden('pivot');
+
+                    // Tarifas por nivel (PricingService): «Desde S/ X/h» y los niveles verificados con su tarifa.
+                    // completed_classes_count solo se carga para resolver la tarifa PRO; no viaja al cliente.
+                    $levels = app(\App\Services\PricingService::class)->verifiedLevelsWithRates($teacher);
+                    $teacher->setAttribute('education_levels', $levels->map(fn ($l) => collect($l)->only(['id', 'name', 'hourly_rate']))->all());
+                    $teacher->setAttribute('starting_rate', $levels->isEmpty() ? null : number_format($levels->min(fn ($l) => (float) $l['hourly_rate']), 2, '.', ''));
+                    $teacher->makeHidden(['completed_classes_count', 'verifiedEducationLevels']);
 
                     return $teacher;
                 }),

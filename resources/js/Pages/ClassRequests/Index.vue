@@ -57,6 +57,7 @@
                 <div class="min-w-0">
                   <div class="flex flex-wrap items-center gap-2">
                     <h2 class="font-bold text-ink">{{ r.subject?.name }}</h2>
+                    <span v-if="r.education_level" class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-bold text-indigo-700">{{ r.education_level.name }}</span>
                     <StatusBadge :status="r.status" />
                   </div>
                   <p class="mt-0.5 text-sm text-ink-muted">

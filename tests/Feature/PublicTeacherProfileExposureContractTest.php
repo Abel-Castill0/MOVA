@@ -34,7 +34,8 @@ class PublicTeacherProfileExposureContractTest extends TestCase
     use RefreshDatabase;
 
     /** Único contrato de campos permitidos para un profesor en CUALQUIER superficie pública. */
-    private const ALLOWED_TEACHER_KEYS = ['id', 'bio', 'hourly_rate', 'avg_rating', 'review_count', 'classes_count', 'user', 'subjects'];
+    // education_levels / starting_rate: niveles VERIFICADOS con su tarifa pública y la tarifa «desde» (tarifas por nivel).
+    private const ALLOWED_TEACHER_KEYS = ['id', 'bio', 'hourly_rate', 'avg_rating', 'review_count', 'classes_count', 'user', 'subjects', 'education_levels', 'starting_rate'];
 
     private const ALLOWED_USER_KEYS = ['id', 'name', 'avatar_url'];
 

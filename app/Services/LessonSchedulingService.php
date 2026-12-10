@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Events\ClassConfirmed;
 use App\Exceptions\InsufficientCreditsException;
 use App\Models\ClassRequest;
+use App\Models\EducationLevel;
 use App\Models\Lesson;
 use App\Models\Student;
 use App\Models\TeacherProfile;
@@ -147,9 +148,34 @@ class LessonSchedulingService
                 ]);
             }
 
-            // BUG-4: specific_rate de la oferta manda si existe (ya validado
-            // contra maxAllowedRate() al guardarse la oferta).
-            $rate = $classRequest->classOffer?->specific_rate ?? $teacherProfile->hourly_rate;
+            // Tarifa por nivel educativo (PricingService), calculada aquí con datos de la base y congelada en la clase.
+            // El nivel debe seguir VERIFICADO para este profesor en este instante (bajo los locks de arriba): una
+            // revocación del admin entre la propuesta y la confirmación no puede terminar en una clase a ese nivel.
+            // Lectura BLOQUEANTE del pivote: con REPEATABLE READ (MySQL) una lectura normal vería la foto tomada al inicio
+            // de la transacción, y una revocación confirmada entretanto pasaría desapercibida.
+            $level = $classRequest->education_level_id ? EducationLevel::find($classRequest->education_level_id) : null;
+            $levelVerified = $level && $level->is_active && DB::table('teacher_education_level')
+                ->where('teacher_profile_id', $teacherProfile->id)
+                ->where('education_level_id', $level->id)
+                ->lockForUpdate()
+                ->value('is_verified');
+            if ($classRequest->education_level_id !== null && ! $levelVerified) {
+                throw ValidationException::withMessages([
+                    'accept' => 'El profesor no tiene verificado el nivel educativo de esta solicitud.',
+                ]);
+            }
+
+            $creditHours = intdiv($creditsNeeded, max(1, (int) config('credits.cost_per_hour', 1)));
+            if ($level) {
+                $price = app(PricingService::class)->lessonPrice($teacherProfile, $level, $creditHours, $classRequest->classOffer?->specific_rate);
+                $hourlyRate = $price['hourly_rate'];
+                $total = $price['total'];
+            } else {
+                // Solicitud anterior a las tarifas por nivel: regla previa intacta (BUG-4: specific_rate de la oferta
+                // manda si existe, ya validado contra maxAllowedRate() al guardarse la oferta).
+                $hourlyRate = $classRequest->classOffer?->specific_rate ?? $teacherProfile->hourly_rate;
+                $total = round($hourlyRate * $creditsNeeded, 2);
+            }
 
             $lesson = Lesson::create([
                 'teacher_profile_id' => $teacherProfileId,
@@ -158,9 +184,11 @@ class LessonSchedulingService
                 'class_offer_id' => $classRequest->class_offer_id,
                 'start_time' => $startTime,
                 'duration_minutes' => $durationMinutes,
-                'price_frozen_pen' => round($rate * $creditsNeeded, 2),
+                'price_frozen_pen' => $total,
                 'status' => 'scheduled',
             ]);
+            // Snapshot del nivel y su tarifa: fuera de $fillable a propósito, solo se fija aquí.
+            $lesson->forceFill(['education_level_id' => $level?->id, 'hourly_rate_frozen_pen' => $hourlyRate])->save();
 
             // F-07: sala JaaS (JWT firmado por JaasService al unirse) — nunca
             // un link público de meet.jit.si ni una contraseña en claro.

@@ -44,10 +44,18 @@
             </span>
           </div>
 
+          <!-- Niveles educativos verificados, con la tarifa de este profesor -->
+          <ul v-if="teacher.education_levels?.length" class="mt-3 flex flex-wrap gap-1.5" aria-label="Niveles educativos verificados">
+            <li v-for="level in teacher.education_levels" :key="level.id"
+              class="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700">
+              {{ level.name }} · S/ {{ parseFloat(level.hourly_rate).toFixed(0) }}/h
+            </li>
+          </ul>
+
           <!-- Stats row -->
           <div class="flex flex-wrap gap-4 mt-4">
             <div class="text-center">
-              <p class="text-xl font-black text-ink">S/ {{ parseFloat(teacher.hourly_rate ?? 0).toFixed(0) }}</p>
+              <p class="text-xl font-black text-ink" data-testid="starting-rate">{{ teacher.starting_rate ? `Desde S/ ${parseFloat(teacher.starting_rate).toFixed(0)}` : `S/ ${parseFloat(teacher.hourly_rate ?? 0).toFixed(0)}` }}</p>
               <p class="text-xs text-ink-muted">por hora</p>
             </div>
             <div v-if="teacher.avg_rating" class="text-center" role="img" :aria-label="`Calificación ${teacher.avg_rating} de 5, ${teacher.review_count} ${teacher.review_count === 1 ? 'reseña' : 'reseñas'}`">

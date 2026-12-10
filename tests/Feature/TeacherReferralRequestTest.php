@@ -34,7 +34,7 @@ class TeacherReferralRequestTest extends TestCase
         $subject = Subject::create(['name' => 'Matemáticas', 'level' => 'todos']);
         [$parent, $student] = $this->parentWithStudent();
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'teacher_referral_code' => $targetProfile->referral_code,
@@ -69,7 +69,7 @@ class TeacherReferralRequestTest extends TestCase
         [$parent, $student] = $this->parentWithStudent();
         $subject = Subject::create(['name' => 'Física', 'level' => 'todos']);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'teacher_referral_code' => 'zzzzzz',
@@ -108,7 +108,7 @@ class TeacherReferralRequestTest extends TestCase
         [$teacher, $profile, $subject] = $this->teacherWithSubject();
         [$parent, $student] = $this->parentWithStudent();
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Necesita reforzar el tema.',

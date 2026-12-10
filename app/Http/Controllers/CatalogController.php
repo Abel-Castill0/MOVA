@@ -18,6 +18,8 @@ class CatalogController extends Controller
             'packages' => Catalog::packages(),
             'subjects' => Catalog::subjects(),
             'classRates' => Catalog::classRates(),
+            // Tarifas por nivel educativo (Base / PRO por hora): fuente education_levels.
+            'educationLevels' => \App\Models\EducationLevel::active()->ordered()->get(['id', 'name', 'base_price', 'pro_price']),
             'creditMinutes' => (int) config('credits.credit_minutes', 60),
             'creditPricePen' => (string) config('credits.credit_price_pen', '2.00'),
             'refundDays' => (int) config('credits.refund_days', 7),

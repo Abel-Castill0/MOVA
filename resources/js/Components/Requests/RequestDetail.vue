@@ -46,6 +46,10 @@ const slotText = computed(() => slotPhrase(props.request.preferred_slot).replace
         <h2 class="text-lg font-bold text-ink">{{ request.subject?.name ?? 'Clase' }}</h2>
         <StatusBadge :status="request.status" />
       </div>
+      <p v-if="request.education_level" class="mt-2 inline-flex flex-wrap items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-sm text-indigo-900" data-testid="detail-level">
+        <span>Nivel reservado: <strong>{{ request.education_level.name }}</strong></span>
+        <span v-if="request.hourly_rate">· Tarifa: <strong>S/ {{ Number(request.hourly_rate) }}/h</strong></span>
+      </p>
       <p class="mt-0.5 text-sm text-ink-muted">Solicitud creada el {{ fmtLimaDateShort(request.created_at) }}</p>
     </header>
 

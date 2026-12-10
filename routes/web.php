@@ -315,6 +315,8 @@ Route::middleware(['auth', 'admin.mfa', 'legal.current'])->group(function () {
         Route::get('/pending-teachers', [AdminController::class, 'pendingTeachers'])->name('admin.teachers.pending');
         Route::post('/teachers/{teacher}/verify', [AdminController::class, 'verifyTeacher'])->middleware(['admin.mfa:sensitive', 'throttle:20,1'])->name('admin.teachers.verify');
         Route::post('/teachers/{teacher}/reject', [AdminController::class, 'rejectTeacher'])->middleware(['admin.mfa:sensitive', 'throttle:20,1'])->name('admin.teachers.reject');
+        Route::post('/teachers/{teacher}/levels/{level}/verify', [AdminController::class, 'verifyTeacherLevel'])->middleware(['admin.mfa:sensitive', 'throttle:30,1'])->name('admin.teachers.levels.verify');
+        Route::post('/teachers/{teacher}/levels/{level}/revoke', [AdminController::class, 'revokeTeacherLevel'])->middleware(['admin.mfa:sensitive', 'throttle:30,1'])->name('admin.teachers.levels.revoke');
         Route::post('/users/{user}/suspend', [AdminController::class, 'suspendUser'])->middleware(['admin.mfa:sensitive', 'throttle:20,1'])->name('admin.users.suspend');
         Route::post('/users/{user}/unsuspend', [AdminController::class, 'unsuspendUser'])->middleware(['admin.mfa:sensitive', 'throttle:20,1'])->name('admin.users.unsuspend');
         Route::get('/users/{user}/erasure-preview', [AdminController::class, 'erasurePreview'])->middleware('throttle:30,1')->name('admin.users.erasure-preview');

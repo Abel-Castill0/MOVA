@@ -33,6 +33,8 @@ class ClassRequestIndexExposureTest extends TestCase
         'preferred_date', 'preferred_slot', 'preference_label', 'counteroffer_outside_preference',
         // Fecha límite visible y renovación (solo instantes y banderas, sin datos personales).
         'deadline_policy', 'respond_by', 'counteroffer_respond_by', 'can_renew',
+        // Nivel educativo elegido por la familia (catálogo público: id + nombre).
+        'education_level',
     ];
 
     private function scenario(): array
@@ -94,7 +96,8 @@ class ClassRequestIndexExposureTest extends TestCase
 
         $this->assertCount(1, $props['requests']);
         $req = $props['requests'][0];
-        $this->assertEqualsCanonicalizing(self::REQUEST_KEYS, array_keys($req));
+        // El profesor además ve la tarifa que cobraría por el nivel reservado (dato propio, no del menor).
+        $this->assertEqualsCanonicalizing([...self::REQUEST_KEYS, 'hourly_rate'], array_keys($req));
         // Pre-aceptación: nombre de pila + grado, nunca el apellido.
         $this->assertEqualsCanonicalizing(['first_name', 'grade_level'], array_keys($req['student']));
         $this->assertSame('Ana', $req['student']['first_name']);
@@ -154,7 +157,7 @@ class ClassRequestIndexExposureTest extends TestCase
         $props = $this->actingAs($teacher->fresh())->get(route('teacher.requests'))->assertOk()->inertiaPage()['props'];
         $this->assertFalse($props['verificationPending']);
         $this->assertCount(1, $props['requests']);
-        $this->assertEqualsCanonicalizing(self::REQUEST_KEYS, array_keys($props['requests'][0]));
+        $this->assertEqualsCanonicalizing([...self::REQUEST_KEYS, 'hourly_rate'], array_keys($props['requests'][0]));
 
         $dashboard = $this->actingAs($teacher->fresh())->get(route('dashboard'))->assertOk()->inertiaPage()['props'];
         $this->assertSame(1, $dashboard['pending_requests']);

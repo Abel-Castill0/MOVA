@@ -60,10 +60,25 @@
         <div class="mb-5">
           <h2 id="clases" class="text-2xl font-black text-slate-900">Clases particulares por materia</h2>
           <p class="mt-1 text-sm text-slate-600">
-            Clases individuales en vivo por videollamada. Cada profesor fija su tarifa por hora dentro del tope de su nivel:
-            hasta <strong>S/ {{ classRates.base }}</strong> (profesores nuevos), <strong>S/ {{ classRates.experienced }}</strong> o <strong>S/ {{ classRates.expert }}</strong> según clases completadas y calificación.
+            Clases individuales en vivo por videollamada. La tarifa por hora depende del nivel educativo de la clase y de la
+            experiencia del profesor (tarifa PRO desde 5 clases completadas con calificación de 4,0 o más).
             <strong class="text-slate-800">El pago de la clase se realiza directamente al profesor; MOVA no cobra la clase.</strong>
           </p>
+          <div class="mt-4 overflow-x-auto rounded-2xl border border-gray-100 bg-white">
+            <table class="w-full min-w-[20rem] text-left text-sm" data-testid="level-rates">
+              <caption class="sr-only">Tarifas por hora según el nivel educativo</caption>
+              <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr><th scope="col" class="px-4 py-2.5">Nivel</th><th scope="col" class="px-4 py-2.5">Tarifa</th><th scope="col" class="px-4 py-2.5">Tarifa PRO</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="level in educationLevels" :key="level.id" class="border-t border-gray-100">
+                  <th scope="row" class="px-4 py-2.5 font-semibold text-slate-800">{{ level.name }}</th>
+                  <td class="px-4 py-2.5 text-slate-700">S/ {{ Number(level.base_price) }}/h</td>
+                  <td class="px-4 py-2.5 text-slate-700">S/ {{ Number(level.pro_price) }}/h</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </div>
         <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           <article v-for="subject in subjects" :key="subject.id" class="flex flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm" :data-testid="`subject-${subject.id}`">
@@ -74,8 +89,8 @@
                 <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600">{{ levelLabel(subject.level) }}</span>
               </div>
               <p class="mt-2 text-sm text-slate-600">{{ subject.description }}</p>
-              <p class="mt-3 text-lg font-black text-slate-900">Hasta S/ {{ subject.rate_cap }} <span class="text-sm font-semibold text-slate-500">por hora</span></p>
-              <p class="text-xs text-slate-500">Tarifa tope para profesores nuevos; la fija cada profesor.</p>
+              <p class="mt-3 text-lg font-black text-slate-900">Desde S/ {{ subject.rate_cap }} <span class="text-sm font-semibold text-slate-500">por hora</span></p>
+              <p class="text-xs text-slate-500">Según el nivel educativo y la experiencia del profesor.</p>
               <p class="mb-4 mt-3 text-sm" :class="subject.verified_teachers > 0 ? 'text-emerald-700' : 'text-amber-700'">
                 <template v-if="subject.verified_teachers > 0">{{ subject.verified_teachers }} {{ subject.verified_teachers === 1 ? 'profesor verificado' : 'profesores verificados' }}</template>
                 <template v-else>Aún sin profesores verificados en esta materia</template>
@@ -116,6 +131,7 @@ defineProps({
   packages: { type: Array, required: true },
   subjects: { type: Array, required: true },
   classRates: { type: Object, required: true },
+  educationLevels: { type: Array, default: () => [] },
   creditMinutes: { type: Number, required: true },
   creditPricePen: { type: String, required: true },
   refundDays: { type: Number, required: true },

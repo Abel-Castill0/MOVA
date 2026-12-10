@@ -104,7 +104,7 @@ class WhatsAppOnboardingTest extends TestCase
 
     public function test_teacher_registration_with_consent_returns_to_the_teacher_setup_after_verifying(): void
     {
-        $this->register(['role' => 'teacher', 'whatsapp_consent' => true, 'subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id]]);
+        $this->register(['role' => 'teacher', 'whatsapp_consent' => true, 'subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id], 'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')]]);
 
         $this->assertSame(route('teacher.setup'), session('url.intended'));
     }

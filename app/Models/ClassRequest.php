@@ -17,7 +17,7 @@ class ClassRequest extends Model
     // esa validación (ver ClassRequestPolicy::accept(), que confía en este
     // campo para dar acceso exclusivo).
     protected $fillable = [
-        'student_id', 'subject_id', 'class_offer_id',
+        'student_id', 'subject_id', 'education_level_id', 'class_offer_id',
         'is_mentorship', 'help_needed', 'preferred_times', 'preferred_date', 'preferred_slot', 'status',
         'request_reminder_sent_at', 'student_diagnostic_id',
         'teacher_rejected_at', 'teacher_rejection_reason',
@@ -134,6 +134,21 @@ class ClassRequest extends Model
         return $this->belongsTo(Student::class)->withTrashed();
     }
 
+    /** Nivel educativo elegido por la familia (null en solicitudes anteriores a las tarifas por nivel). */
+    public function educationLevel()
+    {
+        return $this->belongsTo(EducationLevel::class);
+    }
+
+    /**
+     * ¿Puede este profesor tomar la solicitud por su nivel? Solo con el nivel VERIFICADO; una solicitud anterior sin
+     * nivel la sigue pudiendo tomar cualquier profesor elegible (compatibilidad).
+     */
+    public function levelAllowsTeacher(TeacherProfile $profile): bool
+    {
+        return $this->education_level_id === null || $profile->hasVerifiedLevel($this->education_level_id);
+    }
+
     public function subject()
     {
         return $this->belongsTo(Subject::class);
@@ -170,8 +185,14 @@ class ClassRequest extends Model
      * 'teacher_rejected' en ClassRequestController::teacherIndex() — la
      * misma deuda que hasScheduleOverlap() dejó duplicado en C-2.
      */
-    public function scopeVisibleToTeacher(Builder $query, int $teacherProfileId, $offerIds, $subjectIds): Builder
+    public function scopeVisibleToTeacher(Builder $query, int $teacherProfileId, $offerIds, $subjectIds, $verifiedLevelIds = null): Builder
     {
+        // Nivel educativo: solo solicitudes de un nivel que el profesor tiene VERIFICADO (las anteriores, sin nivel,
+        // siguen visibles). null = sin filtro, para llamadores que no conocen los niveles.
+        if ($verifiedLevelIds !== null) {
+            $query->where(fn ($q) => $q->whereNull('education_level_id')->orWhereIn('education_level_id', $verifiedLevelIds));
+        }
+
         return $query->whereHas('student.parent', fn ($q) => $q->whereNull('account_closed_at'))->where(function ($q) use ($teacherProfileId, $offerIds, $subjectIds) {
             $q->where('teacher_profile_id', $teacherProfileId)
                 ->orWhere(function ($inner) use ($offerIds, $subjectIds) {
@@ -210,16 +231,17 @@ class ClassRequest extends Model
         // notificación lleva el nombre del menor, y la verificación pudo
         // retirarse después de crear la solicitud (p. ej. antes de que el
         // padre la aprobara).
+        // Además, si la solicitud tiene nivel educativo, solo cuenta un profesor con ese nivel VERIFICADO.
         if ($this->teacher_profile_id) {
             $profile = $this->teacherProfile;
-            $user = $profile?->is_verified ? $profile->user : null;
+            $user = $profile?->is_verified && $this->levelAllowsTeacher($profile) ? $profile->user : null;
 
             return $user && ! $user->account_closed_at ? collect([$user]) : collect();
         }
 
         if ($this->class_offer_id) {
             $profile = $this->classOffer?->teacherProfile;
-            $user = $profile?->is_verified ? $profile->user : null;
+            $user = $profile?->is_verified && $this->levelAllowsTeacher($profile) ? $profile->user : null;
 
             return $user && ! $user->account_closed_at ? collect([$user]) : collect();
         }
@@ -229,6 +251,7 @@ class ClassRequest extends Model
         return TeacherProfile::whereHas('subjects', fn ($q) => $q->whereIn('subjects.id', $subjectIds))
             ->whereNotIn('id', $this->teacherDeclines()->select('teacher_profile_id'))
             ->where('is_verified', true)->whereHas('user', fn ($q) => $q->whereNull('account_closed_at'))
+            ->when($this->education_level_id, fn ($q) => $q->whereHas('verifiedEducationLevels', fn ($l) => $l->where('education_levels.id', $this->education_level_id)))
             ->with('user')
             ->get()
             ->map(fn (TeacherProfile $profile) => $profile->user)
@@ -247,13 +270,13 @@ class ClassRequest extends Model
         if ($this->teacher_profile_id) {
             $profile = $this->teacherProfile;
 
-            return (bool) ($profile?->is_verified && $profile->user_id === $user->id);
+            return (bool) ($profile?->is_verified && $profile->user_id === $user->id && $this->levelAllowsTeacher($profile));
         }
 
         if ($this->class_offer_id) {
             $profile = $this->classOffer?->teacherProfile;
 
-            return (bool) ($profile?->is_verified && $profile->user_id === $user->id);
+            return (bool) ($profile?->is_verified && $profile->user_id === $user->id && $this->levelAllowsTeacher($profile));
         }
 
         $profileId = $user->teacherProfile?->id;
@@ -264,6 +287,7 @@ class ClassRequest extends Model
         return TeacherProfile::where('user_id', $user->id)
             ->where('is_verified', true)->whereHas('user', fn ($q) => $q->whereNull('account_closed_at'))
             ->whereHas('subjects', fn ($q) => $q->whereIn('subjects.id', Subject::equivalentIds([$this->subject_id])))
+            ->when($this->education_level_id, fn ($q) => $q->whereHas('verifiedEducationLevels', fn ($l) => $l->where('education_levels.id', $this->education_level_id)))
             ->exists();
     }
 

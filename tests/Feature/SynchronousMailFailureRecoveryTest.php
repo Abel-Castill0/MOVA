@@ -47,7 +47,7 @@ class SynchronousMailFailureRecoveryTest extends TestCase
             'accepted_terms' => true,
             'password' => 'password',
             'password_confirmation' => 'password',
-        ] + ($role === 'teacher' ? ['subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id]] : []);
+        ] + ($role === 'teacher' ? ['subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id], 'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')]] : []);
     }
 
     private function assertNoLeak(): void

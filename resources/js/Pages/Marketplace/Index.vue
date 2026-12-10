@@ -112,6 +112,9 @@
 
           <p v-if="t.bio" class="text-xs text-ink-muted line-clamp-2 mb-4">{{ t.bio }}</p>
 
+          <p v-if="t.starting_rate" class="mb-1 text-sm font-black text-ink" :data-testid="`starting-rate-${t.id}`">Desde S/ {{ parseFloat(t.starting_rate).toFixed(0) }}/h</p>
+          <p v-if="t.education_levels?.length" class="mb-4 text-xs text-ink-muted">{{ t.education_levels.map((l) => l.name).join(' · ') }}</p>
+
           <span class="mt-auto text-center px-4 py-2 border border-brand-200 text-brand-700 text-sm font-semibold rounded-card">
             Ver perfil →
           </span>

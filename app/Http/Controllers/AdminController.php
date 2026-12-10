@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\ClassEvent;
 use App\Models\ClassRequest;
+use App\Models\EducationLevel;
 use App\Models\Lesson;
 use App\Models\TeacherProfile;
 use App\Models\User;
@@ -108,27 +109,97 @@ class AdminController extends Controller
      */
     public function pendingTeachers()
     {
+        $withLevels = fn (TeacherProfile $teacher) => $teacher->setAttribute('education_levels', $this->levelsPayload($teacher));
+
         return Inertia::render('Admin/PendingTeachers', [
             'pendingTeachers' => TeacherProfile::where('is_verified', false)
                 ->whereNull('rejected_at')
-                ->with(['user:id,name,email', 'subjects:id,name'])
+                ->with(['user:id,name,email', 'subjects:id,name', 'educationLevels:id,name,slug'])
                 ->get()
-                ->each(fn (TeacherProfile $teacher) => $teacher->subjects->each->makeHidden('pivot')),
+                ->each(fn (TeacherProfile $teacher) => $teacher->subjects->each->makeHidden('pivot'))
+                ->each($withLevels)->each->makeHidden('educationLevels'),
             'rejectedTeachers' => TeacherProfile::where('is_verified', false)
                 ->whereNotNull('rejected_at')
-                ->with(['user:id,name,email', 'subjects:id,name', 'reviewedBy:id,name'])
+                ->with(['user:id,name,email', 'subjects:id,name', 'reviewedBy:id,name', 'educationLevels:id,name,slug'])
                 ->latest('rejected_at')
                 ->get()
-                ->each(fn (TeacherProfile $teacher) => $teacher->subjects->each->makeHidden('pivot')),
+                ->each(fn (TeacherProfile $teacher) => $teacher->subjects->each->makeHidden('pivot'))
+                ->each($withLevels)->each->makeHidden('educationLevels'),
+            // Profesores ya verificados que pidieron un nivel nuevo: cada nivel se aprueba o revoca por separado.
+            'levelRequests' => TeacherProfile::where('is_verified', true)
+                ->whereHas('educationLevels', fn ($q) => $q->where('teacher_education_level.is_verified', false))
+                ->with(['user:id,name,email', 'educationLevels:id,name,slug'])
+                ->get(['id', 'user_id', 'is_verified'])
+                ->each($withLevels)->each->makeHidden('educationLevels'),
+            'educationLevels' => EducationLevel::active()->ordered()->get(['id', 'name', 'slug', 'base_price', 'pro_price']),
         ]);
+    }
+
+    /** Niveles del profesor para el panel: [id, name, slug, is_verified] (sin el pivote crudo). */
+    private function levelsPayload(TeacherProfile $teacher): array
+    {
+        return $teacher->educationLevels->map(fn (EducationLevel $level) => [
+            'id' => $level->id,
+            'name' => $level->name,
+            'slug' => $level->slug,
+            'is_verified' => (bool) $level->pivot->is_verified,
+        ])->values()->all();
+    }
+
+    /**
+     * Aprueba un nivel educativo del profesor (o se lo habilita directamente si no lo había pedido). Solo los niveles
+     * aprobados son reservables y fijan la tarifa (PricingService).
+     */
+    public function verifyTeacherLevel(TeacherProfile $teacher, EducationLevel $level)
+    {
+        abort_unless($level->is_active, 422, 'Ese nivel educativo no está activo.');
+
+        DB::transaction(function () use ($teacher, $level) {
+            TeacherProfile::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
+            $teacher->educationLevels()->syncWithoutDetaching([
+                $level->id => ['is_verified' => true, 'verified_at' => now(), 'verified_by' => auth()->id(), 'revoked_at' => null],
+            ]);
+        });
+
+        Log::info('ADMIN_TEACHER_LEVEL_VERIFIED', ['admin_id' => auth()->id(), 'teacher_profile_id' => $teacher->id, 'education_level_id' => $level->id]);
+
+        return back()->with('success', "Nivel {$level->name} aprobado.");
+    }
+
+    /**
+     * Revoca un nivel aprobado: vuelve a pendiente (el profesor lo sigue pidiendo) y deja de ser reservable. Las clases
+     * ya agendadas conservan su tarifa congelada; una propuesta aún sin confirmar se rechaza al confirmarse
+     * (LessonSchedulingService vuelve a comprobar el nivel bajo lock).
+     */
+    public function revokeTeacherLevel(TeacherProfile $teacher, EducationLevel $level)
+    {
+        DB::transaction(function () use ($teacher, $level) {
+            TeacherProfile::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
+            DB::table('teacher_education_level')->where('teacher_profile_id', $teacher->id)
+                ->where('education_level_id', $level->id)->lockForUpdate()->first();
+            $teacher->educationLevels()->updateExistingPivot($level->id, [
+                'is_verified' => false, 'verified_at' => null, 'verified_by' => auth()->id(), 'revoked_at' => now(),
+            ]);
+        });
+
+        Log::info('ADMIN_TEACHER_LEVEL_REVOKED', ['admin_id' => auth()->id(), 'teacher_profile_id' => $teacher->id, 'education_level_id' => $level->id]);
+
+        return back()->with('success', "Nivel {$level->name} revocado.");
     }
 
     public function verifyTeacher(TeacherProfile $teacher)
     {
-        $teacher = DB::transaction(function () use ($teacher) {
+        // Niveles que el admin VIO en el panel al pulsar «Verificar» (Admin/PendingTeachers envía sus ids). Sin la lista
+        // (llamadas antiguas) se aprueban todos los pendientes no revocados.
+        $seenLevelIds = request()->has('level_ids')
+            ? collect(request()->validate(['level_ids' => 'array', 'level_ids.*' => 'integer'])['level_ids'] ?? [])->map(fn ($id) => (int) $id)
+            : null;
+
+        $teacher = DB::transaction(function () use ($teacher, $seenLevelIds) {
             $owner = \App\Models\User::whereKey($teacher->user_id)->lockForUpdate()->firstOrFail();
             abort_if($owner->account_closed_at !== null, 409, 'La cuenta está cerrada y no puede publicarse.');
             $teacher = TeacherProfile::whereKey($teacher->id)->lockForUpdate()->firstOrFail();
+            $wasVerified = (bool) $teacher->is_verified;
 
             $teacher->update([
                 'is_verified'      => true,
@@ -137,6 +208,25 @@ class AdminController extends Controller
                 'reviewed_by'      => auth()->id(),
                 'reviewed_at'      => now(),
             ]);
+
+            // Niveles educativos: verificar al profesor aprueba en conjunto los niveles que pidió. Sin ninguno pedido
+            // (alta anterior a los niveles o con Google), recibe Primaria y Secundaria, la misma regla de compatibilidad
+            // de la migración; el admin puede revocar o añadir niveles después.
+            // Solo en la verificación (no al repetirla sobre un perfil ya verificado), nunca un nivel revocado, y solo los
+            // que el admin vio en pantalla (un nivel añadido entretanto queda pendiente).
+            if (! $wasVerified) {
+                $pending = DB::table('teacher_education_level')->where('teacher_profile_id', $teacher->id)
+                    ->where('is_verified', false)->whereNull('revoked_at')->lockForUpdate()->pluck('education_level_id');
+                $hasAny = DB::table('teacher_education_level')->where('teacher_profile_id', $teacher->id)->exists();
+                $levelIds = $hasAny
+                    ? ($seenLevelIds === null ? $pending : $pending->intersect($seenLevelIds))
+                    : EducationLevel::active()->whereIn('slug', ['primaria', 'secundaria'])->pluck('id');
+                if ($levelIds->isNotEmpty()) {
+                    $teacher->educationLevels()->syncWithoutDetaching($levelIds->mapWithKeys(fn ($id) => [
+                        $id => ['is_verified' => true, 'verified_at' => now(), 'verified_by' => auth()->id(), 'revoked_at' => null],
+                    ])->all());
+                }
+            }
 
             return $teacher->load('user');
         });

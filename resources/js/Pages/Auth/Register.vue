@@ -6,12 +6,15 @@ import InputError from '@/Components/InputError.vue'
 import MovaLogo from '@/Components/MovaLogo.vue'
 import RegisterVisualPanel from '@/Components/RegisterVisualPanel.vue'
 import SubjectPicker from '@/Components/SubjectPicker.vue'
+import EducationLevelPicker from '@/Components/EducationLevelPicker.vue'
 
 const props = defineProps({
   lockedRole: { type: String, default: null },
   googleLoginEnabled: { type: Boolean, default: false },
   // Catálogo cerrado de materias (Subject::forPicker): el profesor elige, no escribe.
   subjects: { type: Array, default: () => [] },
+  // Niveles educativos con tarifa Base y PRO (el profesor elige cuáles dicta; los aprueba el admin).
+  educationLevels: { type: Array, default: () => [] },
 })
 
 const year = new Date().getFullYear()
@@ -28,6 +31,7 @@ const form = useForm({
   password_confirmation: '',
   role: props.lockedRole ?? 'parent',
   subject_ids: [],
+  education_level_ids: [],
   accepted_terms: false,
   whatsapp_consent: false,
 })
@@ -59,7 +63,7 @@ const isCurrentStepValid = computed(() => {
   if (step.value === 2) return form.name.trim().length > 0
   if (step.value === 3) return /^\S+@\S+\.\S+$/.test(form.email.trim())
   if (step.value === 4 && form.role === 'teacher') {
-    return form.subject_ids.length > 0
+    return form.subject_ids.length > 0 && form.education_level_ids.length > 0
   }
   if (step.value === passwordStep.value) {
     return form.password.length >= 8 && form.password === form.password_confirmation
@@ -80,7 +84,7 @@ function stepForField(field) {
   if (field === 'role') return 1
   if (field === 'name') return 2
   if (field === 'email' || field === 'phone') return 3
-  if (field === 'subject_ids' || field.startsWith('subject_ids.')) return 4
+  if (field === 'subject_ids' || field.startsWith('subject_ids.') || field.startsWith('education_level_ids')) return 4
   if (field === 'password' || field === 'password_confirmation') return passwordStep.value
   if (field === 'accepted_terms') return totalSteps.value
   return step.value
@@ -398,6 +402,13 @@ function submit() {
 
               <SubjectPicker v-model="form.subject_ids" :subjects="subjects" input-id="register-subject-search" />
               <InputError :message="form.errors.subject_ids || form.errors['subject_ids.0']" />
+
+              <div class="pt-2">
+                <h4 class="text-sm font-bold text-slate-900">¿En qué niveles enseñas?</h4>
+                <p class="mt-0.5 mb-2 text-xs text-slate-500">La tarifa de cada clase depende del nivel. Revisaremos cada nivel al verificar tu perfil.</p>
+                <EducationLevelPicker v-model="form.education_level_ids" :levels="educationLevels" />
+                <InputError :message="form.errors.education_level_ids || form.errors['education_level_ids.0']" />
+              </div>
 
               <div class="pt-4 flex gap-3">
                 <button type="button" @click="back" class="flex-1 h-[46px] rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors">

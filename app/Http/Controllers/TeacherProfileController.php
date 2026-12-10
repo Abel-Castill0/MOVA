@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EducationLevel;
 use App\Models\Subject;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,8 @@ class TeacherProfileController extends Controller
             'subjects' => Subject::forPicker(),
             'profile' => auth()->user()->teacherProfile,
             'selectedSubjectIds' => auth()->user()->teacherProfile?->subjects()->pluck('subjects.id') ?? [],
+            'educationLevels' => self::levelOptions(),
+            'selectedLevels' => self::selectedLevels(auth()->user()->teacherProfile),
         ]);
     }
 
@@ -27,7 +30,8 @@ class TeacherProfileController extends Controller
             'bio' => 'nullable|string|max:1000',
             'mentorship_slots_total' => 'required|integer|min:0|max:50',
             ...self::subjectRules(),
-        ], self::SUBJECT_MESSAGES);
+            ...self::levelRules(),
+        ], self::SUBJECT_MESSAGES + self::LEVEL_MESSAGES);
 
         DB::transaction(function () use ($profile, $data) {
             $profile->update([
@@ -35,6 +39,7 @@ class TeacherProfileController extends Controller
                 'mentorship_slots_total' => $data['mentorship_slots_total'],
             ]);
             $this->syncSubjects($profile, $data['subject_ids']);
+            self::syncEducationLevels($profile, $data['education_level_ids']);
         });
 
         return redirect()->route('dashboard')->with('success', 'Perfil configurado.');
@@ -46,6 +51,9 @@ class TeacherProfileController extends Controller
         return Inertia::render('Teacher/Edit', [
             'profile' => $profile,
             'subjects' => Subject::forPicker(),
+            'educationLevels' => self::levelOptions(),
+            'selectedLevels' => self::selectedLevels($profile),
+            'isPro' => (bool) $profile?->isPro(),
             // Franjas semanales declaradas (hora de Lima), en HH:MM.
             'availability' => $profile?->availabilitySlots->map(fn ($slot) => [
                 'day_of_week' => $slot->day_of_week,
@@ -66,7 +74,8 @@ class TeacherProfileController extends Controller
             'plin_number' => 'nullable|string|max:20',
             'mentorship_slots_total' => 'required|integer|min:0|max:50',
             ...self::subjectRules(),
-        ], self::SUBJECT_MESSAGES);
+            ...self::levelRules(),
+        ], self::SUBJECT_MESSAGES + self::LEVEL_MESSAGES);
 
         DB::transaction(function () use ($profile, $data) {
             $profile->update([
@@ -76,6 +85,7 @@ class TeacherProfileController extends Controller
                 'mentorship_slots_total' => $data['mentorship_slots_total'],
             ]);
             $this->syncSubjects($profile, $data['subject_ids']);
+            self::syncEducationLevels($profile, $data['education_level_ids']);
         });
 
         return redirect()->route('teacher.profile')->with('success', 'Perfil actualizado.');
@@ -114,6 +124,61 @@ class TeacherProfileController extends Controller
     public static function catalogSubjectExists(): \Illuminate\Validation\Rules\Exists
     {
         return Rule::exists('subjects', 'id')->whereNotNull('category');
+    }
+
+    public const LEVEL_MESSAGES = [
+        'education_level_ids.required' => 'Elige al menos un nivel educativo.',
+        'education_level_ids.min' => 'Elige al menos un nivel educativo.',
+        'education_level_ids.*.integer' => 'Elige los niveles de la lista.',
+        'education_level_ids.*.exists' => 'Uno de los niveles elegidos no existe.',
+    ];
+
+    /** Niveles educativos que el profesor pide dictar: solo ids del catálogo activo. Ninguno se autoverifica. */
+    public static function levelRules(): array
+    {
+        return [
+            'education_level_ids' => ['required', 'array', 'min:1', 'max:10'],
+            'education_level_ids.*' => ['integer', 'distinct', self::activeLevelExists()],
+        ];
+    }
+
+    public static function activeLevelExists(): \Illuminate\Validation\Rules\Exists
+    {
+        return Rule::exists('education_levels', 'id')->where('is_active', true);
+    }
+
+    /**
+     * Niveles pedidos por el profesor: los que conserva mantienen su aprobación, los nuevos quedan PENDIENTES de
+     * verificación del admin y los que quita se borran. El profesor nunca puede marcar uno como verificado.
+     */
+    public static function syncEducationLevels($profile, array $levelIds): void
+    {
+        $wanted = collect($levelIds)->map(fn ($id) => (int) $id)->unique();
+        $current = $profile->educationLevels()->pluck('education_levels.id');
+
+        $remove = $current->diff($wanted)->values()->all();
+        if ($remove !== []) {
+            $profile->educationLevels()->detach($remove);
+        }
+        $add = $wanted->diff($current)->values();
+        if ($add->isNotEmpty()) {
+            $profile->educationLevels()->attach($add->mapWithKeys(fn (int $id) => [$id => ['is_verified' => false]])->all());
+        }
+    }
+
+    /** Catálogo de niveles con su tarifa Base y PRO, para el selector del profesor. */
+    public static function levelOptions(): \Illuminate\Support\Collection
+    {
+        return EducationLevel::active()->ordered()->get(['id', 'name', 'slug', 'base_price', 'pro_price', 'credits_cost']);
+    }
+
+    /** Niveles que ya pidió el profesor, con su estado (verificado o pendiente). */
+    public static function selectedLevels($profile): array
+    {
+        return $profile ? $profile->educationLevels()->get()->map(fn (EducationLevel $l) => [
+            'id' => $l->id,
+            'is_verified' => (bool) $l->pivot->is_verified,
+        ])->values()->all() : [];
     }
 
     private function syncSubjects($profile, array $subjectIds): void

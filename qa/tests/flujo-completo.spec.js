@@ -207,6 +207,8 @@ test.describe.serial('Flujo completo MOVA (local)', () => {
       await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
       await page.getByRole('button', { name: 'Omitir código' }).click();
       await page.getByRole('button', { name: /Clase puntual/ }).click();
+      // Nivel educativo (obligatorio desde las tarifas por nivel): fija la tarifa de la clase.
+      await page.getByTestId('level-secundaria').click();
       await page.getByLabel('¿En qué necesita ayuda?').fill(`${MARKER}: ecuaciones cuadráticas para examen.`);
       // «¿Cuándo necesitas la clase?»: día (mañana en Lima) + franja. Es una preferencia: no se elige hora exacta.
       const tomorrowLima = new Date(Date.now() - 5 * 3600_000 + 86_400_000).toISOString().slice(0, 10);

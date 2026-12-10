@@ -65,7 +65,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
         // como prop de página tras un redirect-back (`assertSessionHasErrors`
         // es la aserción correcta; probar 422+JSON aquí habría sido
         // probar un mecanismo que Inertia no usa en este flujo).
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'class_offer_id' => $offer->id,
@@ -89,7 +89,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'class_offer_id' => $offer->id,
@@ -117,7 +117,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'class_offer_id' => $offer->id,
@@ -139,7 +139,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'class_offer_id' => $offer->id,
@@ -155,7 +155,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
         [$parent, $student] = $this->parentWithStudent();
         $subject = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
 
-        $payload = [...\Tests\Support\Day::tomorrow(),
+        $payload = [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Necesita reforzar el tema, es lo mismo dos veces.',
@@ -176,13 +176,13 @@ class ClassRequestStoreIntegrityTest extends TestCase
         $subjectA = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
         $subjectB = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subjectA->id,
             'help_needed' => 'Necesita ayuda con A.',
         ])->assertRedirect();
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subjectB->id,
             'help_needed' => 'Necesita ayuda con B.',
@@ -207,7 +207,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
         $subject = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
         $teacherA = $this->verifiedTeacherWithReferralCode();
 
-        $basePayload = [...\Tests\Support\Day::tomorrow(),
+        $basePayload = [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Necesita reforzar el tema.',
@@ -256,7 +256,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
     {
         [$parent, $student] = $this->parentWithStudent();
         $subject = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
-        $payload = [...\Tests\Support\Day::tomorrow(),
+        $payload = [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Necesita reforzar el tema.',
@@ -301,7 +301,7 @@ class ClassRequestStoreIntegrityTest extends TestCase
     {
         [$parent, $student] = $this->parentWithStudent();
         $subject = Subject::create(['name' => 'Materia '.fake()->unique()->numerify('####'), 'level' => 'todos']);
-        $payload = [...\Tests\Support\Day::tomorrow(),
+        $payload = [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Reintento de red simulado: la respuesta del primer POST se perdió.',

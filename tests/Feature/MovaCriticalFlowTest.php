@@ -35,7 +35,7 @@ class MovaCriticalFlowTest extends TestCase
             'password' => 'password',
             'password_confirmation' => 'password',
             'role' => 'teacher',
-            'subject_ids' => [Subject::firstOrCreate(['name' => 'Cálculo'])->id],
+            'subject_ids' => [Subject::firstOrCreate(['name' => 'Cálculo'])->id], 'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')],
             'accepted_terms' => true,
         ])->assertRedirect(route('teacher.setup'));
 

@@ -152,19 +152,20 @@
                 <h2 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">Tarifa automática</h2>
               </div>
               <p class="text-[11px] text-slate-500 ml-6">
-                Tu tarifa se actualiza automáticamente según tus clases completadas y calificación promedio.
+                La tarifa depende del nivel educativo de cada clase. Pasas a la tarifa PRO con 5 clases completadas y calificación de 4,0 o más.
               </p>
             </div>
 
-            <div class="mt-3">
-              <div class="bg-slate-50/80 border border-slate-200/80 rounded-2xl px-4 py-3 flex items-center gap-3">
-                <span class="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                  S/ {{ Number(profile?.hourly_rate ?? 20).toFixed(2) }}
-                </span>
-                <span :class="tier.badgeClass" class="px-2.5 py-0.5 rounded-full text-xs font-bold">
-                  {{ tier.label }}
-                </span>
-              </div>
+            <div class="mt-3 space-y-2">
+              <span :class="isPro ? 'bg-amber-100 text-amber-700' : 'bg-slate-200 text-slate-700'" class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold">
+                {{ isPro ? 'Tarifa PRO' : 'Tarifa Base' }}
+              </span>
+              <ul class="bg-slate-50/80 border border-slate-200/80 rounded-2xl px-4 py-2 divide-y divide-slate-200/70 text-sm">
+                <li v-for="level in educationLevels" :key="level.id" class="flex items-center justify-between py-1.5">
+                  <span class="text-slate-700">{{ level.name }}</span>
+                  <span class="font-black text-slate-900">S/ {{ Number(isPro ? level.pro_price : level.base_price).toFixed(2) }}/h</span>
+                </li>
+              </ul>
             </div>
           </div>
 
@@ -254,6 +255,18 @@
           </div>
         </div>
 
+        <!-- 6. Niveles educativos (tarifa por nivel; cada nivel lo aprueba MOVA) -->
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-xs p-4 sm:p-5">
+          <h2 class="text-sm sm:text-base font-bold text-slate-900 tracking-tight">Niveles educativos</h2>
+          <p class="text-[11px] text-slate-500 mb-3">
+            La tarifa de cada clase depende del nivel que reserve la familia. Un nivel nuevo queda pendiente hasta que MOVA lo apruebe; solo los verificados se pueden reservar.
+          </p>
+          <EducationLevelPicker v-model="form.education_level_ids" :levels="educationLevels" :status="selectedLevels" />
+          <p v-if="form.errors.education_level_ids || form.errors['education_level_ids.0']" class="mt-2 text-xs text-red-600">
+            {{ form.errors.education_level_ids || form.errors['education_level_ids.0'] }}
+          </p>
+        </div>
+
         <!-- Botón Guardar cambios alineado a la derecha -->
         <div class="flex justify-end pt-1">
           <button
@@ -283,10 +296,15 @@ import { useForm, usePage } from '@inertiajs/vue3'
 import AppLayout from '@/Layouts/AppLayout.vue'
 import TeacherAvailabilityEditor from '@/Components/TeacherAvailabilityEditor.vue'
 import SubjectPicker from '@/Components/SubjectPicker.vue'
+import EducationLevelPicker from '@/Components/EducationLevelPicker.vue'
 
 const props = defineProps({
   profile: Object,
   subjects: Array,
+  educationLevels: { type: Array, default: () => [] },
+  selectedLevels: { type: Array, default: () => [] },
+  // ¿Ya alcanzó la tarifa PRO? (TeacherProfile::isPro, calculado en el servidor)
+  isPro: { type: Boolean, default: false },
   availability: { type: Array, default: () => [] },
   availabilityMaxSlots: { type: Number, default: 28 },
 })
@@ -299,6 +317,7 @@ const form = useForm({
   plin_number: props.profile?.plin_number ?? '',
   mentorship_slots_total: props.profile?.mentorship_slots_total ?? 0,
   subject_ids: props.profile?.subjects?.map(s => s.id) ?? [],
+  education_level_ids: props.selectedLevels.map((l) => l.id),
 })
 
 // Avatar upload form
@@ -339,14 +358,6 @@ function onFileChange(e) {
     },
   })
 }
-
-// Escala de tiers
-const tier = computed(() => {
-  const rate = Number(props.profile?.hourly_rate ?? 20)
-  if (rate >= 30) return { label: 'Élite', badgeClass: 'bg-amber-100 text-amber-700' }
-  if (rate >= 25) return { label: 'Experto', badgeClass: 'bg-blue-100 text-blue-700' }
-  return { label: 'Base', badgeClass: 'bg-slate-200 text-slate-700' }
-})
 
 // Código de profesor
 const copied = ref(false)

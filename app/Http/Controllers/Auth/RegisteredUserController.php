@@ -39,6 +39,8 @@ class RegisteredUserController extends Controller
             'googleLoginEnabled' => GoogleAuthController::isAvailable(),
             // Catálogo cerrado de materias para el paso del profesor (se eligen, no se escriben).
             'subjects' => Subject::forPicker(),
+            // Niveles educativos con su tarifa Base y PRO (el profesor elige cuáles dicta).
+            'educationLevels' => TeacherProfileController::levelOptions(),
         ]);
     }
 
@@ -69,9 +71,13 @@ class RegisteredUserController extends Controller
             'subject_ids' => ['exclude_unless:role,teacher', 'required', 'array', 'min:1', 'max:'.TeacherProfileController::MAX_SUBJECTS],
             'subject_ids.*' => ['exclude_unless:role,teacher', 'integer', 'distinct', TeacherProfileController::catalogSubjectExists()],
             'teacher_subject_names' => ['prohibited'],
+            // Profesor: niveles educativos que pide dictar; quedan pendientes hasta que el admin los verifique.
+            'education_level_ids' => ['exclude_unless:role,teacher', 'required', 'array', 'min:1', 'max:10'],
+            'education_level_ids.*' => ['exclude_unless:role,teacher', 'integer', 'distinct', TeacherProfileController::activeLevelExists()],
         ], [
             'accepted_terms.accepted' => 'Debes aceptar los Términos y Condiciones y la Política de Privacidad para continuar.',
             ...TeacherProfileController::SUBJECT_MESSAGES,
+            ...TeacherProfileController::LEVEL_MESSAGES,
         ]);
 
         // Envuelto en transacción: encontrado al corregir el abort_if() de
@@ -109,6 +115,7 @@ class RegisteredUserController extends Controller
                         ->mapWithKeys(fn (int $id) => [$id => ['specific_rate' => null]])
                         ->all()
                 );
+                TeacherProfileController::syncEducationLevels($profile, $request->input('education_level_ids', []));
             }
 
             // P0-K: versión + timestamp de lo aceptado, en la misma transacción.

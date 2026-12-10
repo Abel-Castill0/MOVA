@@ -29,14 +29,25 @@
                 </div>
                 <p class="text-sm text-gray-600 mb-2">{{ t.bio || 'Sin descripción' }}</p>
                 <div class="flex flex-wrap items-center gap-2">
-                  <span class="text-sm font-semibold text-gray-900">S/ {{ parseFloat(t.hourly_rate || 0).toFixed(0) }}/h</span>
-                  <span class="text-gray-300">·</span>
                   <span v-for="s in t.subjects" :key="s.id"
                     class="text-xs bg-brand-50 text-brand-700 px-2 py-0.5 rounded">{{ s.name }}</span>
                 </div>
+                <div v-if="t.education_levels?.length" class="mt-2 flex flex-wrap items-center gap-1.5" :data-testid="`admin-levels-${t.id}`">
+                  <span class="text-xs font-semibold text-gray-500">Niveles:</span>
+                  <span v-for="l in t.education_levels" :key="l.id"
+                    :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', l.is_verified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800']">
+                    {{ l.name }} {{ l.is_verified ? '✓' : '(pendiente)' }}
+                    <Link v-if="!l.is_verified" :href="route('admin.teachers.levels.verify', [t.id, l.id])" method="post" as="button" preserve-scroll
+                      class="ml-1 rounded bg-emerald-600 px-1.5 text-[11px] font-bold text-white hover:bg-emerald-700">Aprobar</Link>
+                    <Link v-else :href="route('admin.teachers.levels.revoke', [t.id, l.id])" method="post" as="button" preserve-scroll
+                      class="ml-1 rounded bg-white px-1.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50">Revocar</Link>
+                  </span>
+                </div>
+                <p v-else class="mt-2 text-xs text-gray-500">Sin niveles elegidos: al verificar recibe Primaria y Secundaria.</p>
+                <p class="mt-1 text-xs text-gray-500">Verificar aprueba también todos sus niveles pendientes.</p>
               </div>
               <div class="flex gap-2 flex-shrink-0">
-                <Link :href="route('admin.teachers.verify', t.id)" method="post" as="button"
+                <Link :href="route('admin.teachers.verify', t.id)" method="post" as="button" :data="{ level_ids: (t.education_levels ?? []).map((l) => l.id) }"
                   class="px-4 py-2 bg-green-600 text-white text-sm font-semibold rounded-lg hover:bg-green-700 transition-colors">
                   Verificar
                 </Link>
@@ -47,6 +58,27 @@
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- ── Niveles nuevos de profesores ya verificados ─────────────────────── -->
+      <section v-if="levelRequests.length" data-testid="level-requests">
+        <h3 class="text-base font-bold text-slate-700 mb-3">Niveles por aprobar ({{ levelRequests.length }})</h3>
+        <div class="space-y-3">
+          <div v-for="t in levelRequests" :key="t.id" class="bg-white rounded-xl border border-gray-200 p-4">
+            <p class="font-semibold text-gray-900">{{ t.user?.name }} <span class="text-sm font-normal text-gray-500">{{ t.user?.email }}</span></p>
+                <div v-if="t.education_levels?.length" class="mt-2 flex flex-wrap items-center gap-1.5" :data-testid="`admin-levels-${t.id}`">
+                  <span class="text-xs font-semibold text-gray-500">Niveles:</span>
+                  <span v-for="l in t.education_levels" :key="l.id"
+                    :class="['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold', l.is_verified ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800']">
+                    {{ l.name }} {{ l.is_verified ? '✓' : '(pendiente)' }}
+                    <Link v-if="!l.is_verified" :href="route('admin.teachers.levels.verify', [t.id, l.id])" method="post" as="button" preserve-scroll
+                      class="ml-1 rounded bg-emerald-600 px-1.5 text-[11px] font-bold text-white hover:bg-emerald-700">Aprobar</Link>
+                    <Link v-else :href="route('admin.teachers.levels.revoke', [t.id, l.id])" method="post" as="button" preserve-scroll
+                      class="ml-1 rounded bg-white px-1.5 text-[11px] font-bold text-red-700 ring-1 ring-red-200 hover:bg-red-50">Revocar</Link>
+                  </span>
+                </div>
+                          </div>
         </div>
       </section>
 
@@ -78,7 +110,7 @@
                 </div>
               </div>
               <div class="flex-shrink-0">
-                <Link :href="route('admin.teachers.verify', t.id)" method="post" as="button"
+                <Link :href="route('admin.teachers.verify', t.id)" method="post" as="button" :data="{ level_ids: (t.education_levels ?? []).map((l) => l.id) }"
                   class="px-4 py-2 bg-brand-100 text-brand-700 text-sm font-semibold rounded-lg hover:bg-brand-200 transition-colors">
                   Re-verificar
                 </Link>
@@ -124,6 +156,8 @@ import AppLayout from '@/Layouts/AppLayout.vue'
 defineProps({
   pendingTeachers:  { type: Array, default: () => [] },
   rejectedTeachers: { type: Array, default: () => [] },
+  levelRequests:    { type: Array, default: () => [] },
+  educationLevels:  { type: Array, default: () => [] },
 })
 
 const rejectTarget = ref(null)

@@ -109,7 +109,7 @@ class DashboardController extends Controller
                     // Mismo scope que la lista (respeta la exclusividad del
                     // código de referido).
                     return ClassRequest::where('status', 'open')
-                        ->visibleToTeacher($profile->id, $offerIds, $subjectIds)
+                        ->visibleToTeacher($profile->id, $offerIds, $subjectIds, $profile->verifiedEducationLevels()->pluck('education_levels.id'))
                         ->notDeclinedBy($profile->id)
                         ->count();
                 })() : 0,

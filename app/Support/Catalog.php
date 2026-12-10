@@ -42,6 +42,8 @@ final class Catalog
         $presentation = (array) config('catalog.subjects', []);
         $generic = (array) config('catalog.generic_subject', []);
         $rates = self::classRates();
+        $minLevelRate = \App\Models\EducationLevel::active()->min('base_price');
+        $fromRate = $minLevelRate !== null ? (int) round((float) $minLevelRate) : $rates['base'];
 
         // Solo materias con al menos un profesor verificado y activo; el contador usa la misma regla.
         return Subject::query()
@@ -49,7 +51,7 @@ final class Catalog
             ->orderBy('name')
             ->withCount(['teachers as verified_teachers_count' => fn ($q) => $q->publiclyActive()])
             ->get(['id', 'name', 'normalized_name', 'level'])
-            ->map(function (Subject $subject) use ($presentation, $generic, $rates) {
+            ->map(function (Subject $subject) use ($presentation, $generic, $fromRate) {
                 $p = (array) ($presentation[$subject->normalized_name] ?? $generic);
 
                 return [
@@ -60,7 +62,8 @@ final class Catalog
                     'alt' => $p['alt'] ?? $generic['alt'] ?? $subject->name,
                     'description' => $p['description'] ?? $generic['description'] ?? '',
                     'verified_teachers' => (int) $subject->verified_teachers_count,
-                    'rate_cap' => $rates['base'],
+                    // «Desde S/ X por hora»: la tarifa más baja de los niveles educativos activos.
+                    'rate_cap' => $fromRate,
                 ];
             })
             ->all();

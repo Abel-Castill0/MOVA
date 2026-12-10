@@ -91,6 +91,23 @@ class TeacherProfile extends Model
                 $profile->referral_code = self::generateUniqueReferralCode();
             }
         });
+
+        // Tarifas por nivel: un profesor que pasa a verificado SIN ningún nivel elegido (alta anterior a los niveles,
+        // registro con Google o cualquier otra vía) recibe Primaria y Secundaria verificadas, la misma regla de
+        // compatibilidad que la migración y AdminController::verifyTeacher. Si ya eligió niveles, no se toca nada:
+        // esos los aprueba el admin.
+        static::saved(function (TeacherProfile $profile) {
+            if (! $profile->is_verified || ! ($profile->wasRecentlyCreated || $profile->wasChanged('is_verified'))) {
+                return;
+            }
+            if ($profile->educationLevels()->exists()) {
+                return;
+            }
+            $defaults = EducationLevel::active()->whereIn('slug', ['primaria', 'secundaria'])->pluck('id');
+            $profile->educationLevels()->syncWithoutDetaching($defaults->mapWithKeys(fn ($id) => [
+                $id => ['is_verified' => true, 'verified_at' => now(), 'verified_by' => auth()->id()],
+            ])->all());
+        });
     }
 
     private static function generateUniqueReferralCode(): string
@@ -134,6 +151,41 @@ class TeacherProfile extends Model
         }
 
         return (int) config('credits.class_rates.base', 20);
+    }
+
+    /**
+     * Tarifa PRO por nivel (PricingService): el profesor ya alcanzó el escalafón de experiencia (≥ 5 clases completadas
+     * y calificación ≥ 4,0, el mismo criterio de maxAllowedRate()). Se recalcula sola con cada clase y reseña.
+     */
+    public function isPro(): bool
+    {
+        // Memorizado por instancia: maxAllowedRate() consulta las reseñas y se pide una vez por nivel en los listados.
+        return $this->proTierCache ??= $this->maxAllowedRate() > (int) config('credits.class_rates.base', 20);
+    }
+
+    private ?bool $proTierCache = null;
+
+    /** Niveles educativos que el profesor pidió dictar (verificados o pendientes de aprobación del admin). */
+    public function educationLevels()
+    {
+        return $this->belongsToMany(EducationLevel::class, 'teacher_education_level')
+            ->withPivot(['is_verified', 'verified_at', 'verified_by'])
+            ->withTimestamps()
+            ->orderBy('education_levels.sort_order');
+    }
+
+    /** Solo los niveles aprobados por el admin y activos: los únicos reservables. */
+    public function verifiedEducationLevels()
+    {
+        return $this->educationLevels()
+            ->wherePivot('is_verified', true)
+            ->where('education_levels.is_active', true);
+    }
+
+    public function hasVerifiedLevel(?int $educationLevelId): bool
+    {
+        return $educationLevelId !== null
+            && $this->verifiedEducationLevels()->where('education_levels.id', $educationLevelId)->exists();
     }
 
     public function hasAvailableMentorshipSlots(): bool

@@ -465,6 +465,38 @@
                   <p class="text-xs sm:text-sm text-slate-500 mt-0.5">Describe qué necesita aprender tu hijo/a y elige cuándo prefieres la clase.</p>
                 </div>
 
+                <!-- Nivel educativo: fija la tarifa de la clase (PricingService en el servidor) -->
+                <div>
+                  <p id="cr-level-label" class="block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
+                    NIVEL EDUCATIVO
+                  </p>
+                  <div role="group" aria-labelledby="cr-level-label" class="grid grid-cols-1 min-[420px]:grid-cols-2 gap-2">
+                    <button
+                      v-for="level in availableLevels" :key="level.id"
+                      type="button"
+                      :data-testid="`level-${level.slug}`"
+                      @click="form.education_level_id = level.id"
+                      :aria-pressed="form.education_level_id === level.id"
+                      :class="[
+                        'text-left rounded-2xl border-2 px-3.5 py-2.5 transition-all',
+                        form.education_level_id === level.id
+                          ? 'border-brand-600 bg-brand-50/80 ring-2 ring-brand-500/20'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      ]"
+                    >
+                      <span class="block text-sm font-bold text-slate-900">{{ level.name }}</span>
+                      <span class="block text-xs text-slate-600">{{ levelRateLabel(level) }}</span>
+                    </button>
+                  </div>
+                  <p v-if="!availableLevels.length" class="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+                    Este profesor aún no tiene niveles educativos verificados, así que por ahora no puede recibir solicitudes.
+                  </p>
+                  <InputError :message="form.errors.education_level_id" class="mt-1 text-rose-500 text-xs" />
+                  <p v-if="form.education_level_id" class="mt-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700" role="note" data-testid="level-warning">
+                    La tarifa corresponde al nivel educativo seleccionado. Si el tema solicitado pertenece a un nivel superior, el profesor podrá rechazar la solicitud.
+                  </p>
+                </div>
+
                 <!-- Qué necesita -->
                 <div>
                   <label for="cr-help-needed" class="block text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 mb-1.5 sm:mb-2">
@@ -542,6 +574,14 @@
                   <div class="flex justify-between items-center py-2 sm:py-2.5">
                     <span class="text-slate-500 font-medium">Materia</span>
                     <span class="text-slate-900 font-bold text-right">{{ offer?.subject?.name ?? subjectName ?? '—' }}</span>
+                  </div>
+                  <div class="flex justify-between items-center py-2 sm:py-2.5" data-testid="summary-level">
+                    <span class="text-slate-500 font-medium">Nivel</span>
+                    <span class="text-slate-900 font-bold text-right">{{ selectedLevel?.name ?? '—' }}</span>
+                  </div>
+                  <div class="flex justify-between items-center py-2 sm:py-2.5" data-testid="summary-rate">
+                    <span class="text-slate-500 font-medium">Tarifa por hora</span>
+                    <span class="text-slate-900 font-bold text-right">{{ selectedLevel ? levelRateLabel(selectedLevel) : '—' }}</span>
                   </div>
                   <div class="flex justify-between items-center py-2 sm:py-2.5">
                     <span class="text-slate-500 font-medium">Profesor</span>
@@ -629,6 +669,9 @@ const props = defineProps({
   slots:               { type: Array, default: () => [] },   // franjas (config/class_requests.php)
   todayLima:           { type: String, required: true },     // «hoy» en Lima según el servidor
   maxDaysAhead:        { type: Number, default: 60 },
+  // Niveles educativos (tarifa Base y PRO). offerLevels: niveles VERIFICADOS del profesor de la oferta, con su tarifa.
+  educationLevels:     { type: Array, default: () => [] },
+  offerLevels:         { type: Array, default: null },
 })
 
 // ── Wizard ─────────────────────────────────────────────────────────────────
@@ -680,7 +723,7 @@ const step1Valid = computed(() => {
   return true
 })
 
-const step4Valid = computed(() => form.help_needed.trim().length >= 10
+const step4Valid = computed(() => Boolean(form.education_level_id) && form.help_needed.trim().length >= 10
   && (form.is_mentorship || (Boolean(form.preferred_date) && Boolean(form.preferred_slot))))
 
 // ── Form ───────────────────────────────────────────────────────────────────
@@ -688,6 +731,7 @@ const form = useForm({
   student_id:            props.students?.length === 1 ? props.students[0].id : '',
   subject_id:            props.offer?.subject_id ?? props.prefillSubjectId ?? '',
   class_offer_id:        props.offer?.id ?? null,
+  education_level_id:    null,
   teacher_referral_code: '',
   is_mentorship:         props.isMentorship ?? false,
   help_needed:           '',
@@ -696,7 +740,11 @@ const form = useForm({
 })
 
 // ── Computed ───────────────────────────────────────────────────────────────
-const referenceRate       = computed(() => parseFloat(props.offer?.specific_rate ?? props.offer?.teacher_profile?.hourly_rate ?? 0).toFixed(0))
+const referenceRate       = computed(() => {
+  const fromLevels = props.offerLevels?.length ? Math.min(...props.offerLevels.map((l) => Number(l.hourly_rate))) : null
+  return parseFloat(fromLevels ?? props.offer?.specific_rate ?? props.offer?.teacher_profile?.hourly_rate ?? 0).toFixed(0)
+})
+
 const subjectName         = computed(() => props.subjects?.find(s => String(s.id) === String(form.subject_id))?.name ?? null)
 // Solicitud general (sin oferta) de una materia que hoy no tiene ningún profesor verificado: se avisa antes de enviar.
 const subjectHasNoTeachers = computed(() => !props.offer && props.subjects?.find(s => String(s.id) === String(form.subject_id))?.has_teachers === false)
@@ -716,6 +764,23 @@ const referralCodeInput = ref(props.prefillReferralCode ?? '')
 const codeLookup        = ref({ status: 'idle', name: null })
 let lookupTimer         = null
 
+// Niveles que se pueden elegir: con un profesor concreto (oferta o código), solo los que tiene VERIFICADOS, con su
+// tarifa exacta; en una solicitud general, todos, con su rango Base–PRO (el que acepte define cuál aplica).
+const directedLevels = computed(() => props.offerLevels ?? (codeLookup.value.status === 'found' ? (codeLookup.value.levels ?? []) : null))
+const availableLevels = computed(() => directedLevels.value ?? props.educationLevels)
+const selectedLevel = computed(() => availableLevels.value.find((l) => l.id === form.education_level_id) ?? null)
+const money = (value) => `S/ ${Number(value)}`
+function levelRateLabel(level) {
+  if (level.hourly_rate !== undefined) return `${money(level.hourly_rate)}/h`
+  return Number(level.base_price) === Number(level.pro_price) ? `${money(level.base_price)}/h` : `${money(level.base_price)}/h (${money(level.pro_price)}/h con profesor PRO)`
+}
+
+// Si cambia el profesor y el nivel elegido ya no está entre los suyos, se limpia; con uno solo, se preselecciona.
+watch(availableLevels, (levels) => {
+  if (form.education_level_id && !levels.some((l) => l.id === form.education_level_id)) form.education_level_id = null
+  if (!form.education_level_id && directedLevels.value && levels.length === 1) form.education_level_id = levels[0].id
+}, { immediate: true })
+
 async function lookupCode(code) {
   clearTimeout(lookupTimer)
   if (code.length !== 6) {
@@ -726,7 +791,7 @@ async function lookupCode(code) {
   lookupTimer = setTimeout(async () => {
     try {
       const { data } = await axios.get(route('class-requests.lookup-code'), { params: { code } })
-      codeLookup.value = data.found ? { status: 'found', name: data.name } : { status: 'not-found', name: null }
+      codeLookup.value = data.found ? { status: 'found', name: data.name, levels: data.levels ?? [] } : { status: 'not-found', name: null }
     } catch {
       codeLookup.value = { status: 'idle', name: null }
     }

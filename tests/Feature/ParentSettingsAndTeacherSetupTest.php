@@ -46,7 +46,7 @@ class ParentSettingsAndTeacherSetupTest extends TestCase
 
         $this->assertTrue($parent->fresh()->parental_control);
 
-        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(),
+        $this->actingAs($parent)->post(route('class-requests.store'), [...\Tests\Support\Day::tomorrow(), ...\Tests\Support\Level::payload(),
             'student_id' => $student->id,
             'subject_id' => $subject->id,
             'help_needed' => 'Necesita ayuda.',
@@ -98,6 +98,7 @@ class ParentSettingsAndTeacherSetupTest extends TestCase
             'bio' => 'Docente con experiencia.',
             'mentorship_slots_total' => 5,
             'subject_ids' => [$math->id],
+            'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')],
         ])->assertRedirect(route('dashboard'))->assertSessionHas('success');
 
         $profile = $teacher->teacherProfile()->first();

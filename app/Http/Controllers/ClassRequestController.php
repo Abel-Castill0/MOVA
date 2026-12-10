@@ -7,11 +7,13 @@ use App\Models\ClassEvent;
 use App\Models\ClassOffer;
 use App\Models\ClassRequest;
 use App\Models\ClassRequestTeacherDecline;
+use App\Models\EducationLevel;
 use App\Models\Student;
 use App\Models\Subject;
 use App\Models\TeacherProfile;
 use App\Notifications\ClassRequestRejectedNotification;
 use App\Services\ClassRequestNotifier;
+use App\Services\PricingService;
 use App\Support\LimaClock;
 use App\Support\RequestSlots;
 use Illuminate\Http\Request;
@@ -73,6 +75,10 @@ class ClassRequestController extends Controller
             'offer' => $offer,
             'isMentorship' => $request->boolean('is_mentorship'),
             'prefillReferralCode' => $prefillCode,
+            // Niveles educativos (tarifa Base y PRO por hora). Con una oferta, solo los niveles VERIFICADOS de ese profesor
+            // con su tarifa real para él.
+            'educationLevels' => EducationLevel::active()->ordered()->get(['id', 'name', 'slug', 'base_price', 'pro_price', 'credits_cost']),
+            'offerLevels' => $offer ? $this->publicLevels(TeacherProfile::find($offer->teacher_profile_id), $offer->specific_rate) : null,
             'prefillSubjectId' => $prefillSubjectId,
             // Franjas y límites: única fuente en config/class_requests.php. Hoy y el horizonte se calculan en Lima
             // en el servidor, para que el navegador no decida qué día es.
@@ -105,7 +111,28 @@ class ClassRequestController extends Controller
         return response()->json([
             'found' => true,
             'name' => $profile->user->name,
+            // Solo los niveles VERIFICADOS (los únicos reservables) con la tarifa que cobra este profesor.
+            'levels' => $this->publicLevels($profile),
         ]);
+    }
+
+    /**
+     * Niveles VERIFICADOS de un profesor con la tarifa que cobra (la de la oferta si es más baja), recortados a lo que
+     * necesita el formulario. Nunca el pivote ni el escalafón.
+     */
+    private function publicLevels(?TeacherProfile $profile, ?string $offerRate = null): array
+    {
+        if (! $profile) {
+            return [];
+        }
+        $pricing = app(PricingService::class);
+
+        return $profile->verifiedEducationLevels()->get()->map(fn (EducationLevel $level) => [
+            'id' => $level->id,
+            'name' => $level->name,
+            'slug' => $level->slug,
+            'hourly_rate' => $pricing->lessonPrice($profile, $level, 1, $offerRate)['hourly_rate'],
+        ])->values()->all();
     }
 
     /**
@@ -152,6 +179,8 @@ class ClassRequestController extends Controller
         $data = $request->validate([
             'student_id' => 'required|exists:students,id',
             'subject_id' => 'required|exists:subjects,id',
+            // Nivel educativo: fija la tarifa (PricingService). Obligatorio en solicitudes nuevas.
+            'education_level_id' => ['required', 'integer', Rule::exists('education_levels', 'id')->where('is_active', true)],
             'class_offer_id' => 'nullable|exists:class_offers,id',
             'teacher_referral_code' => 'nullable|string|max:6',
             'is_mentorship' => 'sometimes|boolean',
@@ -170,6 +199,8 @@ class ClassRequestController extends Controller
             'preferred_date.date_format' => 'Elige un día válido.',
             'preferred_slot.required' => 'Elige mañana, tarde o noche.',
             'preferred_slot.in' => 'Elige mañana, tarde o noche.',
+            'education_level_id.required' => 'Elige el nivel educativo de la clase.',
+            'education_level_id.exists' => 'Elige un nivel educativo válido.',
         ]);
 
         if ($request->boolean('is_mentorship')) {
@@ -244,6 +275,15 @@ class ClassRequestController extends Controller
             }
         }
 
+        // Nivel educativo: si la solicitud va a un profesor concreto (código u oferta), ese profesor debe tener el nivel
+        // VERIFICADO; si no, nadie podría tomarla a esa tarifa. Error de formulario (422), sin crear nada.
+        $directedProfile = $offerTeacherProfile ?? ($teacherProfileId ? TeacherProfile::find($teacherProfileId) : null);
+        if ($directedProfile && ! $directedProfile->hasVerifiedLevel((int) $data['education_level_id'])) {
+            throw ValidationException::withMessages([
+                'education_level_id' => 'Este profesor no tiene verificado ese nivel educativo. Elige uno de sus niveles.',
+            ]);
+        }
+
         // Oferta + código de referido deben señalar al MISMO profesor: si no,
         // la solicitud del menor iría (por exclusividad del código) a un
         // profesor distinto del que el padre ve en el resumen, y la clase se
@@ -276,6 +316,7 @@ class ClassRequestController extends Controller
 
             $duplicate = ClassRequest::where('student_id', $data['student_id'])
                 ->where('subject_id', $data['subject_id'])
+                ->where('education_level_id', $data['education_level_id'])
                 ->where('help_needed', $data['help_needed'])
                 ->where('is_mentorship', $data['is_mentorship'])
                 ->where('class_offer_id', $data['class_offer_id'] ?? null)
@@ -475,11 +516,13 @@ class ClassRequestController extends Controller
 
         $offerIds   = $profile->classOffers()->pluck('id');
         $subjectIds = $profile->matchableSubjectIds();
+        // Solo solicitudes de niveles que el profesor tiene VERIFICADOS (las anteriores, sin nivel, siguen visibles).
+        $levelIds   = $profile->verifiedEducationLevels()->pluck('education_levels.id');
 
         $open = ClassRequest::where('status', 'open')
-            ->visibleToTeacher($profile->id, $offerIds, $subjectIds)
+            ->visibleToTeacher($profile->id, $offerIds, $subjectIds, $levelIds)
             ->notDeclinedBy($profile->id)
-            ->with(['student', 'subject'])
+            ->with(['student', 'subject', 'educationLevel'])
             ->latest()->get()
             // Sin oportunidad real (franja terminada) ya no se ofrece, aunque el barrido de vencimiento aún no haya pasado.
             ->reject(fn (ClassRequest $r) => $r->opportunityHasPassed())
@@ -490,13 +533,14 @@ class ClassRequestController extends Controller
         // logueado (counteroffer_teacher_profile_id === $profile->id).
         $counteroffered = ClassRequest::where('status', 'counteroffered')->whereHas('student.parent', fn ($q) => $q->whereNull('account_closed_at'))
             ->where('counteroffer_teacher_profile_id', $profile->id)
-            ->with(['student', 'subject'])
+            ->where(fn ($q) => $q->whereNull('education_level_id')->orWhereIn('education_level_id', $levelIds))
+            ->with(['student', 'subject', 'educationLevel'])
             ->latest()
             ->get();
 
         $rejected = ClassRequest::where('status', 'teacher_rejected')
-            ->visibleToTeacher($profile->id, $offerIds, $subjectIds)
-            ->with(['student', 'subject'])
+            ->visibleToTeacher($profile->id, $offerIds, $subjectIds, $levelIds)
+            ->with(['student', 'subject', 'educationLevel'])
             ->latest('teacher_rejected_at')
             ->take(10)
             ->get();
@@ -504,9 +548,9 @@ class ClassRequestController extends Controller
         // En solicitudes públicas cada profesor conserva su propio rechazo; los
         // demás docentes siguen viendo la solicitud abierta para aceptarla.
         $publicDeclines = ClassRequest::where('status', 'open')
-            ->visibleToTeacher($profile->id, $offerIds, $subjectIds)
+            ->visibleToTeacher($profile->id, $offerIds, $subjectIds, $levelIds)
             ->whereHas('teacherDeclines', fn ($q) => $q->where('teacher_profile_id', $profile->id))
-            ->with(['student', 'subject', 'teacherDeclines' => fn ($q) => $q->where('teacher_profile_id', $profile->id)])
+            ->with(['student', 'subject', 'educationLevel', 'teacherDeclines' => fn ($q) => $q->where('teacher_profile_id', $profile->id)])
             ->latest()
             ->take(10)
             ->get();
@@ -567,6 +611,7 @@ class ClassRequestController extends Controller
                 'grade_level' => $r->student->grade_level,
             ] : null,
             'subject'                  => $r->subject ? ['id' => $r->subject->id, 'name' => $r->subject->name] : null,
+            'education_level'          => $r->educationLevel ? ['id' => $r->educationLevel->id, 'name' => $r->educationLevel->name] : null,
         ];
     }
 
@@ -578,8 +623,13 @@ class ClassRequestController extends Controller
      */
     private function teacherRequestSummary(ClassRequest $r): array
     {
+        $profile = auth()->user()?->teacherProfile;
+        $rate = $profile && $r->educationLevel ? app(PricingService::class)->resolveHourlyRate($profile, $r->educationLevel) : null;
+
         return [
             ...$this->requestSummary($r),
+            // Tarifa por hora que ESTE profesor cobraría por el nivel reservado (null en solicitudes anteriores sin nivel).
+            'hourly_rate' => $rate['hourly_rate'] ?? null,
             'student' => $r->student ? [
                 'first_name'  => $r->student->first_name,
                 'grade_level' => $r->student->grade_level,
@@ -682,12 +732,18 @@ class ClassRequestController extends Controller
         $classRequest->load([
             'student:id,first_name,grade_level',
             'subject:id,name',
+            'educationLevel:id,name,base_price,pro_price,credits_cost',
         ]);
+
+        // Tarifa del nivel reservado para este profesor (PricingService); solicitudes anteriores sin nivel: la de su perfil.
+        $hourlyRate = $classRequest->educationLevel
+            ? (float) app(PricingService::class)->lessonPrice($profile, $classRequest->educationLevel, 1, $classRequest->classOffer?->specific_rate)['hourly_rate']
+            : (float) ($profile->hourly_rate ?? 0);
 
         return Inertia::render('ClassRequests/Accept', [
             'classRequest' => $classRequest,
             'creditsAvailable' => $profile->credits_available ?? 0,
-            'hourlyRate' => (float) ($profile->hourly_rate ?? 0),
+            'hourlyRate' => $hourlyRate,
         ]);
     }
 }

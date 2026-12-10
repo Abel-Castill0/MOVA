@@ -37,6 +37,10 @@ class TeacherPublicController extends Controller
                 'avatar_url'       => $teacherProfile->user->avatar_url,
                 'bio'              => $teacherProfile->bio,
                 'hourly_rate'      => $teacherProfile->hourly_rate,
+                // Tarifas por nivel (PricingService): solo niveles VERIFICADOS, con la tarifa que cobra este profesor.
+                'education_levels' => ($levels = app(\App\Services\PricingService::class)->verifiedLevelsWithRates($teacherProfile))
+                    ->map(fn ($l) => collect($l)->only(['id', 'name', 'slug', 'hourly_rate']))->values(),
+                'starting_rate'    => $levels->isEmpty() ? null : number_format($levels->min(fn ($l) => (float) $l['hourly_rate']), 2, '.', ''),
                 'is_verified'      => $teacherProfile->is_verified,
                 'subjects'         => $teacherProfile->subjects,
                 'classes_completed'=> $classesCompleted,

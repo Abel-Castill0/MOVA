@@ -40,7 +40,7 @@ class OptionalEmailVerificationTest extends TestCase
     private function registration(string $role, string $email): array
     {
         return ['name' => 'Persona Nueva', 'email' => $email, 'password' => 'Str0ng-Pass-2026!', 'password_confirmation' => 'Str0ng-Pass-2026!', 'role' => $role, 'accepted_terms' => true]
-            + ($role === 'teacher' ? ['subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id]] : []);
+            + ($role === 'teacher' ? ['subject_ids' => [Subject::firstOrCreate(['name' => 'Matemática'])->id], 'education_level_ids' => [\App\Models\EducationLevel::where('slug', 'secundaria')->value('id')]] : []);
     }
 
     public function test_new_parent_registers_and_enters_without_verifying_email(): void
