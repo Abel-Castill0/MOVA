@@ -286,6 +286,8 @@ try {
                     // Clase puntual: día (mañana en Lima) + franja, obligatorios desde la solicitud por día + franja.
                     'preferred_date' => \Illuminate\Support\Carbon::now('America/Lima')->addDay()->format('Y-m-d'),
                     'preferred_slot' => 'afternoon',
+                    // Nivel educativo, obligatorio desde las tarifas por nivel.
+                    'education_level_id' => \App\Models\EducationLevel::where('slug', 'secundaria')->value('id'),
                 ]);
                 $http->setLaravelSession(app('session')->driver());
                 $http->setUserResolver(fn () => Auth::user());
